@@ -23,6 +23,7 @@ from models import (db, Empresa, Usuario, UsuarioEmpresa, Produto, Servico,
                     CatalogoServico, MaterialInfra, Cliente, Proposta,
                     ItemProposta, OrdemServico, ItemOs, ProjetoAnexo, Contrato, OsAssinatura,
                     LicencaNeuraDesk, LicencaNeuraDeskRemote, VersaoNeuraDeskRemote, Integracao, ContratoNeuraDesk, PagamentoNeuraDesk,
+                    LicencaNeuraSeg,
                     CartaoPessoal, GastoPessoal, RendaPessoal, GastoCarro, GastoCasa,
                     VeiculoPessoal, RevisaoCarro, ManutencaoRecorrente, ItemVendaTroca,
                     SimulacaoTrocaCarro, TIPOS_DOCUMENTO_PROPOSTA,
@@ -2185,6 +2186,193 @@ def detalhe_licenca_neuradesk(id):
     return render_template('detalhe_licenca_neuradesk.html', lic=lic)
 
 
+# ─── LICENÇAS NEURASEG (monitoramento de DVRs) ────────────────────────────────
+
+DIAS_CARENCIA_NEURASEG = 10
+
+
+def _situacao_licenca_neuraseg(lic):
+    hoje = datetime.now()
+    if lic.status in ('bloqueada', 'cancelada'):
+        return lic.status
+    if not lic.data_vencimento:
+        return 'pendente'
+    if hoje <= lic.data_vencimento:
+        return 'ativa'
+    if hoje <= lic.data_vencimento + timedelta(days=DIAS_CARENCIA_NEURASEG):
+        return 'carencia'
+    return 'bloqueada'
+
+
+@app.route('/admin/licencas-neuraseg')
+@login_required
+@super_admin_required
+def listar_licencas_neuraseg():
+    licencas = LicencaNeuraSeg.query.order_by(LicencaNeuraSeg.criado_em.desc()).all()
+    for lic in licencas:
+        lic.situacao_calc = _situacao_licenca_neuraseg(lic)
+    return render_template('licencas_neuraseg.html', licencas=licencas)
+
+
+@app.route('/admin/licencas-neuraseg/nova', methods=['GET', 'POST'])
+@login_required
+@super_admin_required
+def nova_licenca_neuraseg():
+    if request.method == 'POST':
+        chave = LicencaNeuraSeg.gerar_chave()
+        while LicencaNeuraSeg.query.filter_by(chave=chave).first():
+            chave = LicencaNeuraSeg.gerar_chave()
+
+        lic = LicencaNeuraSeg(
+            chave=chave,
+            empresa_nome=request.form['empresa_nome'],
+            empresa_cnpj=request.form.get('empresa_cnpj'),
+            max_dvrs=int(request.form.get('max_dvrs', 5) or 5),
+            inclui_app_tv=request.form.get('inclui_app_tv') == 'on',
+            valor_mensal=float(request.form.get('valor_mensal', 0) or 0),
+            status='pendente',
+            observacoes=request.form.get('observacoes'),
+        )
+        empresa_id_nb = request.form.get('empresa_id_nb')
+        if empresa_id_nb:
+            lic.empresa_id_nb = int(empresa_id_nb)
+
+        db.session.add(lic)
+        db.session.commit()
+        flash(f'Licença NeuraSeg gerada com sucesso: {chave}', 'success')
+        return redirect(url_for('detalhe_licenca_neuraseg', id=lic.id))
+
+    empresas = Empresa.query.filter_by(ativa=True).order_by(Empresa.fantasia).all()
+    return render_template('form_licenca_neuraseg.html', empresas=empresas)
+
+
+@app.route('/admin/licencas-neuraseg/<int:id>')
+@login_required
+@super_admin_required
+def detalhe_licenca_neuraseg(id):
+    lic = LicencaNeuraSeg.query.get_or_404(id)
+    lic.situacao_calc = _situacao_licenca_neuraseg(lic)
+    return render_template('detalhe_licenca_neuraseg.html', lic=lic)
+
+
+@app.route('/admin/licencas-neuraseg/<int:id>/bloquear', methods=['POST'])
+@login_required
+@super_admin_required
+def bloquear_licenca_neuraseg(id):
+    lic = LicencaNeuraSeg.query.get_or_404(id)
+    lic.status = 'bloqueada'
+    db.session.commit()
+    flash('Licença bloqueada manualmente.', 'warning')
+    return redirect(url_for('detalhe_licenca_neuraseg', id=id))
+
+
+@app.route('/admin/licencas-neuraseg/<int:id>/reativar', methods=['POST'])
+@login_required
+@super_admin_required
+def reativar_licenca_neuraseg(id):
+    lic = LicencaNeuraSeg.query.get_or_404(id)
+    lic.status = 'ativa'
+    db.session.commit()
+    flash('Licença reativada.', 'success')
+    return redirect(url_for('detalhe_licenca_neuraseg', id=id))
+
+
+@app.route('/admin/licencas-neuraseg/<int:id>/renovar', methods=['POST'])
+@login_required
+@super_admin_required
+def renovar_licenca_neuraseg(id):
+    lic = LicencaNeuraSeg.query.get_or_404(id)
+    base = lic.data_vencimento if (lic.data_vencimento and lic.data_vencimento > datetime.now()) else datetime.now()
+    lic.data_ultimo_pagamento = datetime.now()
+    lic.data_vencimento = base + timedelta(days=30)
+    if lic.status not in ('bloqueada', 'cancelada'):
+        lic.status = 'ativa'
+    db.session.commit()
+    flash(f'Renovação registrada. Novo vencimento: {lic.data_vencimento.strftime("%d/%m/%Y")}', 'success')
+    return redirect(url_for('detalhe_licenca_neuraseg', id=id))
+
+
+@app.route('/api/licencas-neuraseg/ativar', methods=['POST'])
+@csrf.exempt
+def api_licenca_neuraseg_ativar():
+    """Chamado pelo NeuraSeg do cliente na primeira ativação (a chave vem
+    do .env do instalador). Trava a licença no fingerprint desse
+    servidor -- se a mesma chave tentar ativar em outro servidor
+    depois, a ativação é recusada."""
+    dados = request.get_json(silent=True) or {}
+    chave = (dados.get('chave') or '').strip().upper()
+    fingerprint = (dados.get('fingerprint') or '').strip()
+
+    if not chave or not fingerprint:
+        return jsonify({'ok': False, 'erro': 'chave e fingerprint são obrigatórios'}), 400
+
+    lic = LicencaNeuraSeg.query.filter_by(chave=chave).first()
+    if not lic:
+        return jsonify({'ok': False, 'erro': 'chave inválida'}), 404
+
+    if lic.status == 'cancelada':
+        return jsonify({'ok': False, 'erro': 'licença cancelada'}), 403
+
+    if lic.fingerprint_servidor:
+        if lic.fingerprint_servidor != fingerprint:
+            return jsonify({'ok': False, 'erro': 'licença já ativada em outro servidor'}), 403
+    else:
+        lic.fingerprint_servidor = fingerprint
+        lic.ativada_em = datetime.now()
+        if lic.status == 'pendente':
+            lic.status = 'ativa'
+        if not lic.data_vencimento:
+            lic.data_vencimento = datetime.now() + timedelta(days=30)
+
+    lic.ultima_verificacao = datetime.now()
+    lic.ultimo_ip_verificacao = request.remote_addr
+    db.session.commit()
+
+    return jsonify({
+        'ok': True,
+        'empresa_nome': lic.empresa_nome,
+        'max_dvrs': lic.max_dvrs,
+        'inclui_app_tv': lic.inclui_app_tv,
+        'status': lic.status,
+        'data_vencimento': lic.data_vencimento.isoformat() if lic.data_vencimento else None,
+    })
+
+
+@app.route('/api/licencas-neuraseg/verificar', methods=['POST'])
+@csrf.exempt
+def api_licenca_neuraseg_verificar():
+    """Chamado uma vez por dia pelo NeuraSeg do cliente pra confirmar que
+    a licença continua válida."""
+    dados = request.get_json(silent=True) or {}
+    chave = (dados.get('chave') or '').strip().upper()
+    fingerprint = (dados.get('fingerprint') or '').strip()
+
+    lic = LicencaNeuraSeg.query.filter_by(chave=chave).first()
+    if not lic:
+        return jsonify({'ok': False, 'erro': 'chave inválida'}), 404
+
+    if lic.fingerprint_servidor and lic.fingerprint_servidor != fingerprint:
+        return jsonify({'ok': False, 'erro': 'fingerprint não confere'}), 403
+
+    lic.ultima_verificacao = datetime.now()
+    lic.ultimo_ip_verificacao = request.remote_addr
+    db.session.commit()
+
+    situacao = _situacao_licenca_neuraseg(lic)
+    dias_restantes_carencia = None
+    if situacao == 'carencia':
+        dias_restantes_carencia = (lic.data_vencimento + timedelta(days=DIAS_CARENCIA_NEURASEG) - datetime.now()).days
+
+    return jsonify({
+        'ok': True,
+        'situacao': situacao,
+        'max_dvrs': lic.max_dvrs,
+        'inclui_app_tv': lic.inclui_app_tv,
+        'data_vencimento': lic.data_vencimento.isoformat() if lic.data_vencimento else None,
+        'dias_restantes_carencia': dias_restantes_carencia,
+    })
+
+
 # ─── LICENÇAS NEURADESK REMOTE (cliente de acesso remoto) ─────────────────────
 
 DIAS_CARENCIA_REMOTE = 10
@@ -2805,6 +2993,86 @@ def instalador_neuradesk_baixar():
         flash('Nenhum pacote gerado ainda.', 'warning')
         return redirect(url_for('instalador_neuradesk'))
     return send_file(pacote['caminho'], as_attachment=True, download_name=pacote['nome'], mimetype='application/gzip')
+
+
+# ─── PACOTE INSTALADOR DO NEURASEG ──────────────────────────────────────────────
+# Diferente do NeuraDesk (que é só o código-fonte + script .sh pra rodar
+# direto no servidor), o NeuraSeg é distribuído como instalador Docker --
+# funciona em servidor Windows ou Linux do cliente sem precisar instalar
+# Python nem nada manualmente, só Docker. O pacote é montado a partir do
+# código atual de /opt/neuraseg/app + os arquivos de instalação que
+# ficam versionados em /opt/neuraseg/instalador.
+
+NEURASEG_APP_DIR = '/opt/neuraseg/app'
+NEURASEG_INSTALADOR_DIR = '/opt/neuraseg/instalador'
+PACOTES_NEURASEG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pacotes_neuraseg')
+
+
+def _pacote_atual_neuraseg():
+    if not os.path.isdir(PACOTES_NEURASEG_DIR):
+        return None
+    arquivos = [f for f in os.listdir(PACOTES_NEURASEG_DIR) if f.endswith('.zip')]
+    if not arquivos:
+        return None
+    arquivos.sort(key=lambda f: os.path.getmtime(os.path.join(PACOTES_NEURASEG_DIR, f)), reverse=True)
+    caminho = os.path.join(PACOTES_NEURASEG_DIR, arquivos[0])
+    return {
+        'caminho': caminho,
+        'nome': arquivos[0],
+        'tamanho_kb': round(os.path.getsize(caminho) / 1024),
+        'gerado_em': datetime.fromtimestamp(os.path.getmtime(caminho)),
+    }
+
+
+@app.route('/admin/instalador-neuraseg')
+@login_required
+@super_admin_required
+def instalador_neuraseg():
+    return render_template('instalador_neuraseg.html', pacote=_pacote_atual_neuraseg())
+
+
+@app.route('/admin/instalador-neuraseg/gerar', methods=['POST'])
+@login_required
+@super_admin_required
+def instalador_neuraseg_gerar():
+    os.makedirs(PACOTES_NEURASEG_DIR, exist_ok=True)
+    nome = f"neuraseg-instalador-{datetime.now().strftime('%Y%m%d-%H%M%S')}.zip"
+    caminho = os.path.join(PACOTES_NEURASEG_DIR, nome)
+    try:
+        import zipfile
+        with zipfile.ZipFile(caminho, 'w', zipfile.ZIP_DEFLATED) as z:
+            # arquivos do instalador (Dockerfile, compose, .env.example, LEIA-ME...)
+            for raiz, _dirs, arquivos in os.walk(NEURASEG_INSTALADOR_DIR):
+                for f in arquivos:
+                    caminho_completo = os.path.join(raiz, f)
+                    destino = os.path.relpath(caminho_completo, NEURASEG_INSTALADOR_DIR)
+                    z.write(caminho_completo, destino)
+            # código atual do app (sem __pycache__)
+            for raiz, dirs, arquivos in os.walk(NEURASEG_APP_DIR):
+                dirs[:] = [d for d in dirs if d != '__pycache__']
+                for f in arquivos:
+                    if f.endswith('.pyc'):
+                        continue
+                    caminho_completo = os.path.join(raiz, f)
+                    destino = os.path.join('app', os.path.relpath(caminho_completo, NEURASEG_APP_DIR))
+                    z.write(caminho_completo, destino)
+            # pasta data/ vazia, só pra o volume do compose ter onde montar
+            z.writestr('data/.gitkeep', '')
+        flash(f'Pacote gerado: {nome}', 'success')
+    except Exception as e:
+        flash(f'Erro ao gerar pacote: {e}', 'danger')
+    return redirect(url_for('instalador_neuraseg'))
+
+
+@app.route('/admin/instalador-neuraseg/baixar')
+@login_required
+@super_admin_required
+def instalador_neuraseg_baixar():
+    pacote = _pacote_atual_neuraseg()
+    if not pacote:
+        flash('Nenhum pacote gerado ainda.', 'warning')
+        return redirect(url_for('instalador_neuraseg'))
+    return send_file(pacote['caminho'], as_attachment=True, download_name=pacote['nome'], mimetype='application/zip')
 
 
 @app.route('/admin/licencas/<int:id>/bloquear', methods=['POST'])

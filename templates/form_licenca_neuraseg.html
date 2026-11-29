@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Nova Licença NeuraSeg — NeuraBusiness{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div><h1><i class="fas fa-key me-2" style="color:var(--nb-accent)"></i>Nova Licença NeuraSeg</h1>
+  <p>Gera a chave que o cliente usa pra ativar o NeuraSeg no instalador (campo NEURASEG_LICENCA_CHAVE no .env).</p></div>
+  <a href="{{ url_for('listar_licencas_neuraseg') }}" class="btn btn-nb btn-sm"><i class="fas fa-times me-1"></i>Cancelar</a>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-md-8">
+    <form method="POST">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="card mb-3">
+        <div class="card-body p-4">
+          <h6 class="fw-bold mb-3">Dados do cliente</h6>
+          <div class="mb-3">
+            <label class="form-label">Razão social <span class="text-danger">*</span></label>
+            <input type="text" name="empresa_nome" class="form-control" required placeholder="Ex: D'Pádua Destilação Ltda">
+          </div>
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label">CNPJ</label>
+              <input type="text" name="empresa_cnpj" class="form-control" placeholder="00.000.000/0001-00">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Vincular a uma Empresa já cadastrada (opcional)</label>
+              <select name="empresa_id_nb" class="form-select">
+                <option value="">— Não vincular —</option>
+                {% for emp in empresas %}
+                <option value="{{ emp.id }}">{{ emp.fantasia }} ({{ emp.cnpj or 'sem CNPJ' }})</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Observações</label>
+            <textarea name="observacoes" class="form-control" rows="2" placeholder="Condições combinadas, contato responsável, etc."></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-body p-4">
+          <h6 class="fw-bold mb-3">Plano e valores</h6>
+          <div class="row g-3 mb-3">
+            <div class="col-md-4">
+              <label class="form-label">DVRs inclusos</label>
+              <input type="number" name="max_dvrs" class="form-control" value="5" min="1">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Valor do plano base (R$/mês)</label>
+              <input type="number" step="0.01" name="valor_mensal" class="form-control" value="197.00">
+            </div>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="inclui_app_tv" value="on" id="inclui_app_tv">
+            <label class="form-check-label" for="inclui_app_tv">
+              Inclui o app de TV (Android TV) — cobrado à parte, instalado na implantação
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="d-flex gap-2 justify-content-end mb-4">
+        <a href="{{ url_for('listar_licencas_neuraseg') }}" class="btn btn-nb">Cancelar</a>
+        <button type="submit" class="btn btn-accent"><i class="fas fa-key me-1"></i>Gerar Licença</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

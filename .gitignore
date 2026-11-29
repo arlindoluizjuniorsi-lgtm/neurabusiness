@@ -5,4 +5,5 @@ __pycache__/
 logs/
 static/uploads/
 pacotes_neuradesk/
+pacotes_neuraseg/
 dados_privados/

@@ -443,6 +443,39 @@ class LicencaNeuraDesk(db.Model):
         return 'NRDK-' + '-'.join(grupos)
 
 
+class LicencaNeuraSeg(db.Model):
+    """Licenças do produto NeuraSeg (monitoramento de DVRs) vendido para
+    outras empresas. Cada linha representa UMA instalação do NeuraSeg em
+    algum cliente -- igual LicencaNeuraDesk, mas com o campo a mais
+    inclui_app_tv (o cliente pode comprar só o monitoramento, ou
+    monitoramento + o app de TV, que é cobrado à parte)."""
+    __tablename__ = 'licencas_neuraseg'
+    id                     = db.Column(db.Integer, primary_key=True)
+    chave                  = db.Column(db.String(40), unique=True, nullable=False)
+    empresa_nome           = db.Column(db.String(200), nullable=False)
+    empresa_cnpj           = db.Column(db.String(30))
+    empresa_id_nb          = db.Column(db.Integer, db.ForeignKey('empresas.id'), nullable=True)
+    max_dvrs               = db.Column(db.Integer, default=5)
+    inclui_app_tv          = db.Column(db.Boolean, default=False)
+    fingerprint_servidor   = db.Column(db.String(128))
+    ativada_em             = db.Column(db.DateTime)
+    status                 = db.Column(db.String(20), default='pendente')  # pendente, ativa, carencia, bloqueada, cancelada
+    data_ultimo_pagamento  = db.Column(db.DateTime)
+    data_vencimento        = db.Column(db.DateTime)
+    valor_mensal           = db.Column(db.Float, default=0)
+    ultima_verificacao     = db.Column(db.DateTime)
+    ultimo_ip_verificacao  = db.Column(db.String(45))
+    observacoes            = db.Column(db.Text)
+    criado_em              = db.Column(db.DateTime, default=datetime.now)
+
+    empresa_nb = db.relationship('Empresa', foreign_keys=[empresa_id_nb], lazy=True)
+
+    @staticmethod
+    def gerar_chave():
+        grupos = [secrets.token_hex(2).upper() for _ in range(4)]
+        return 'NRSG-' + '-'.join(grupos)
+
+
 class LicencaNeuraDeskRemote(db.Model):
     """Licenças do NeuraDesk Remote (cliente de acesso remoto, produto
     separado do NeuraDesk ERP). Uma linha por serial -- v1 trava em UM

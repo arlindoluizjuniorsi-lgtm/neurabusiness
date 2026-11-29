@@ -128,6 +128,9 @@ body{background:var(--nb-bg);color:var(--nb-text);padding-top:58px;min-height:10
           <li><a class="dropdown-item" href="{{ url_for('versao_neuradesk_remote') }}"><i class="fas fa-rocket me-2" style="color:#f97316"></i>Versão NeuraDesk Remote</a></li>
           <li><a class="dropdown-item" href="{{ url_for('admin_integracoes') }}"><i class="fas fa-plug me-2" style="color:#f97316"></i>Integrações</a></li>
           <li><a class="dropdown-item" href="{{ url_for('instalador_neuradesk') }}"><i class="fas fa-box-open me-2" style="color:#f97316"></i>Instalador NeuraDesk</a></li>
+          <li><hr class="dropdown-divider" style="border-color:var(--nb-border)"></li>
+          <li><a class="dropdown-item" href="{{ url_for('listar_licencas_neuraseg') }}"><i class="fas fa-key me-2" style="color:#4f8cff"></i>Licenças NeuraSeg</a></li>
+          <li><a class="dropdown-item" href="{{ url_for('instalador_neuraseg') }}"><i class="fas fa-box-open me-2" style="color:#4f8cff"></i>Instalador NeuraSeg</a></li>
           {% endif %}
           {% if session.is_admin %}
           <li><hr class="dropdown-divider" style="border-color:var(--nb-border)"></li>
