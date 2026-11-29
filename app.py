@@ -3152,6 +3152,19 @@ def apk_neuraseg_tv_baixar():
     return send_file(apk['caminho'], as_attachment=True, download_name=apk['nome'], mimetype='application/vnd.android.package-archive')
 
 
+@app.route('/apk')
+@csrf.exempt
+def apk_publico():
+    """Link curto e SEM LOGIN de propósito -- é o que dá pra digitar no
+    controle remoto de uma TV pra instalar o app de teste. Enquanto for
+    só uma build de teste (sem nada sensível dentro, pareamento ainda
+    exige conta de verdade), o risco de deixar público é baixo."""
+    apk = _apk_atual_neuraseg_tv()
+    if not apk:
+        return 'Nenhum APK disponível ainda.', 404
+    return send_file(apk['caminho'], as_attachment=True, download_name=apk['nome'], mimetype='application/vnd.android.package-archive')
+
+
 @app.route('/admin/licencas/<int:id>/bloquear', methods=['POST'])
 @login_required
 @super_admin_required
