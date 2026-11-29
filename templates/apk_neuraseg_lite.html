@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}APK NeuraSeg Lite — NeuraBusiness{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1><i class="fas fa-tv me-2" style="color:var(--nb-accent)"></i>App de TV (NeuraSeg Lite)</h1>
+    <p>Conecta direto num DVR via RTSP -- SEM precisar do NeuraSeg. Pra vender o app de TV sozinho.</p>
+  </div>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-md-7">
+    <div class="card">
+      <div class="card-body p-4">
+        {% if apk %}
+        <div class="alerta alerta-aviso mb-3" style="background:rgba(255,155,37,.12);border:1px solid rgba(255,155,37,.3);color:#ffcf94;padding:10px 14px;border-radius:8px;font-size:.85rem;">
+          <i class="fas fa-flask me-1"></i>Ainda é uma versão de teste (debug) -- visual simples, foco em validar o fluxo completo.
+        </div>
+        <div class="mb-3" style="font-size:.9rem;">
+          <div><b>Arquivo:</b> <code>{{ apk.nome }}</code></div>
+          <div><b>Tamanho:</b> {{ apk.tamanho_kb }} KB</div>
+          <div><b>Gerado em:</b> {{ apk.gerado_em.strftime('%d/%m/%Y %H:%M') }}</div>
+        </div>
+        <a href="{{ url_for('apk_neuraseg_lite_baixar') }}" class="btn btn-accent mb-4">
+          <i class="fas fa-download me-1"></i>Baixar APK
+        </a>
+        {% else %}
+        <p class="text-muted mb-4">Nenhum APK disponível ainda.</p>
+        {% endif %}
+
+        <hr>
+
+        <h6 class="fw-bold mb-2 mt-3">Como instalar na TV</h6>
+        <ol style="font-size:.85rem;color:var(--nb-muted);">
+          <li>No navegador da TV (ou Downloader), digite: <code>app.creativeinfra.com.br/apklite.apk</code></li>
+          <li>Ou baixe acima e envie pelo "Send files to TV" / pendrive, igual o NeuraSeg TV normal.</li>
+          <li>Ao abrir, toque em "Procurar DVR na rede" (acha o IP sozinho se a porta RTSP 554 estiver aberta) ou preencha IP/usuário/senha manualmente.</li>
+          <li>Esse app NÃO precisa de nenhuma licença nem servidor NeuraSeg -- pode ser instalado sozinho, direto no DVR do cliente.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

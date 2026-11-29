@@ -3170,6 +3170,61 @@ def apk_publico():
     return send_file(apk['caminho'], as_attachment=True, download_name=apk['nome'], mimetype='application/vnd.android.package-archive')
 
 
+# ─── APK DO NEURASEG LITE (app de TV SEM depender do NeuraSeg) ──────────────────
+# Segundo app, pacote Android diferente (instala junto com o NeuraSeg TV
+# no mesmo aparelho sem conflito) -- conecta direto num DVR via RTSP,
+# sem nenhum servidor central. Vendido separado, pra quem só quer o
+# app de TV sem o sistema de monitoramento completo.
+
+APKS_NEURASEG_LITE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'apks_neuraseg_lite_tv')
+
+
+def _apk_atual_neuraseg_lite():
+    if not os.path.isdir(APKS_NEURASEG_LITE_DIR):
+        return None
+    arquivos = [f for f in os.listdir(APKS_NEURASEG_LITE_DIR) if f.endswith('.apk')]
+    if not arquivos:
+        return None
+    arquivos.sort(key=lambda f: os.path.getmtime(os.path.join(APKS_NEURASEG_LITE_DIR, f)), reverse=True)
+    caminho = os.path.join(APKS_NEURASEG_LITE_DIR, arquivos[0])
+    return {
+        'caminho': caminho,
+        'nome': arquivos[0],
+        'tamanho_kb': round(os.path.getsize(caminho) / 1024),
+        'gerado_em': datetime.fromtimestamp(os.path.getmtime(caminho)),
+    }
+
+
+@app.route('/admin/apk-neuraseg-lite')
+@login_required
+@super_admin_required
+def apk_neuraseg_lite():
+    return render_template('apk_neuraseg_lite.html', apk=_apk_atual_neuraseg_lite())
+
+
+@app.route('/admin/apk-neuraseg-lite/baixar')
+@login_required
+@super_admin_required
+def apk_neuraseg_lite_baixar():
+    apk = _apk_atual_neuraseg_lite()
+    if not apk:
+        flash('Nenhum APK disponível ainda.', 'warning')
+        return redirect(url_for('apk_neuraseg_lite'))
+    return send_file(apk['caminho'], as_attachment=True, download_name=apk['nome'], mimetype='application/vnd.android.package-archive')
+
+
+@app.route('/apklite')
+@app.route('/apklite.apk')
+@csrf.exempt
+def apk_lite_publico():
+    """Mesma lógica do /apk.apk -- link curto, sem login, pra digitar no
+    controle remoto da TV."""
+    apk = _apk_atual_neuraseg_lite()
+    if not apk:
+        return 'Nenhum APK disponível ainda.', 404
+    return send_file(apk['caminho'], as_attachment=True, download_name=apk['nome'], mimetype='application/vnd.android.package-archive')
+
+
 @app.route('/admin/licencas/<int:id>/bloquear', methods=['POST'])
 @login_required
 @super_admin_required
