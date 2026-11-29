@@ -3153,12 +3153,17 @@ def apk_neuraseg_tv_baixar():
 
 
 @app.route('/apk')
+@app.route('/apk.apk')
 @csrf.exempt
 def apk_publico():
     """Link curto e SEM LOGIN de propósito -- é o que dá pra digitar no
     controle remoto de uma TV pra instalar o app de teste. Enquanto for
     só uma build de teste (sem nada sensível dentro, pareamento ainda
-    exige conta de verdade), o risco de deixar público é baixo."""
+    exige conta de verdade), o risco de deixar público é baixo.
+
+    A variante "/apk.apk" existe porque alguns apps de sideload no Fire
+    TV (Downloader) funcionam melhor quando a própria URL termina com a
+    extensão certa, não só o nome do arquivo no Content-Disposition."""
     apk = _apk_atual_neuraseg_tv()
     if not apk:
         return 'Nenhum APK disponível ainda.', 404
