@@ -20,6 +20,7 @@
           <div><b>Arquivo:</b> <code>{{ pacote.nome }}</code></div>
           <div><b>Tamanho:</b> {{ pacote.tamanho_kb }} KB</div>
           <div><b>Gerado em:</b> {{ pacote.gerado_em.strftime('%d/%m/%Y %H:%M') }}</div>
+          <div><b>Commit:</b> <code>{{ pacote.commit or '—' }}</code></div>
         </div>
         <a href="{{ url_for('instalador_neuraseg_baixar') }}" class="btn btn-accent mb-4">
           <i class="fas fa-download me-1"></i>Baixar pacote
@@ -32,10 +33,11 @@
 
         <h6 class="fw-bold mb-2 mt-3">Gerar novo pacote</h6>
         <p class="text-muted" style="font-size:.85rem;">
-          Empacota o código atual do NeuraSeg (<code>/opt/neuraseg/app</code>) junto com o
-          Dockerfile, docker-compose.yml e instruções de instalação — não inclui segredos
-          (<code>.env</code>) nem o banco de dados. Gere de novo sempre que atualizar o código
-          e for instalar num cliente novo.
+          Empacota o que estiver <strong>commitado no git</strong> de <code>/opt/neuraseg</code>
+          (igual o instalador do NeuraDesk) junto com o Dockerfile, docker-compose.yml e
+          instruções de instalação — não inclui segredos (<code>.env</code>) nem o banco de
+          dados, e nunca pega edição solta ainda não commitada. Gere de novo sempre que
+          commitar (e enviar) uma mudança e for instalar num cliente novo.
         </p>
         <form method="POST" action="{{ url_for('instalador_neuraseg_gerar') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -49,8 +51,9 @@
         <h6 class="fw-bold mb-2 mt-3">Como instalar no servidor do cliente</h6>
         <ol style="font-size:.85rem;color:var(--nb-muted);">
           <li>Baixe o pacote acima e copie pro servidor do cliente (Windows ou Linux).</li>
+          <li>Extraia o .zip <strong>já na pasta definitiva</strong> (ex: <code>C:\NeuraSeg\</code> no Windows, <code>/opt/neuraseg/</code> no Linux) — nunca em Downloads/Desktop/pasta sincronizada com nuvem, porque é ali dentro que o banco de dados vai morar depois.</li>
           <li>Instale o Docker Desktop (Windows) ou Docker Engine (Linux) — instruções no LEIA-ME.txt do pacote.</li>
-          <li>Extraia o .zip, copie <code>.env.example</code> pra <code>.env</code> e preencha (usuário/senha inicial + as duas chaves de criptografia).</li>
+          <li>Copie <code>.env.example</code> pra <code>.env</code> e preencha (usuário/senha inicial + as duas chaves de criptografia).</li>
           <li>Se o cliente comprou com licença, cole a chave em <code>NEURASEG_LICENCA_CHAVE</code> no mesmo .env.</li>
           <li>Rode <code>docker compose up -d</code> dentro da pasta.</li>
           <li>Acesse <code>http://IP-DO-SERVIDOR:8100</code> e faça login com o usuário criado no .env.</li>

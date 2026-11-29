@@ -12,7 +12,7 @@ from flask_wtf.csrf import CSRFProtect
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.utils import secure_filename
-import os, json, uuid, base64, subprocess, smtplib, logging, io, time, threading
+import os, json, uuid, base64, subprocess, smtplib, logging, io, time, threading, tempfile, shutil, re
 import xml.etree.ElementTree as ET
 from logging.handlers import RotatingFileHandler
 
@@ -3000,11 +3000,11 @@ def instalador_neuradesk_baixar():
 # direto no servidor), o NeuraSeg é distribuído como instalador Docker --
 # funciona em servidor Windows ou Linux do cliente sem precisar instalar
 # Python nem nada manualmente, só Docker. O pacote é montado a partir do
-# código atual de /opt/neuraseg/app + os arquivos de instalação que
-# ficam versionados em /opt/neuraseg/instalador.
+# que estiver COMMITADO no git em /opt/neuraseg (igual o instalador do
+# NeuraDesk já faz) -- nunca de arquivo solto/editado na hora e ainda
+# não commitado, pra o pacote ser sempre rastreável a um commit exato.
 
-NEURASEG_APP_DIR = '/opt/neuraseg/app'
-NEURASEG_INSTALADOR_DIR = '/opt/neuraseg/instalador'
+NEURASEG_REPO_DIR = '/opt/neuraseg'
 PACOTES_NEURASEG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pacotes_neuraseg')
 
 
@@ -3016,11 +3016,21 @@ def _pacote_atual_neuraseg():
         return None
     arquivos.sort(key=lambda f: os.path.getmtime(os.path.join(PACOTES_NEURASEG_DIR, f)), reverse=True)
     caminho = os.path.join(PACOTES_NEURASEG_DIR, arquivos[0])
+    commit = None
+    try:
+        import zipfile
+        with zipfile.ZipFile(caminho) as z:
+            texto = z.read('VERSAO.txt').decode()
+            m = re.search(r'Commit:\s*(\S+)', texto)
+            commit = m.group(1) if m else None
+    except Exception:
+        pass
     return {
         'caminho': caminho,
         'nome': arquivos[0],
         'tamanho_kb': round(os.path.getsize(caminho) / 1024),
         'gerado_em': datetime.fromtimestamp(os.path.getmtime(caminho)),
+        'commit': commit,
     }
 
 
@@ -3038,29 +3048,54 @@ def instalador_neuraseg_gerar():
     os.makedirs(PACOTES_NEURASEG_DIR, exist_ok=True)
     nome = f"neuraseg-instalador-{datetime.now().strftime('%Y%m%d-%H%M%S')}.zip"
     caminho = os.path.join(PACOTES_NEURASEG_DIR, nome)
+    tmpdir = tempfile.mkdtemp(prefix='neuraseg_pkg_')
     try:
         import zipfile
+
+        commit = subprocess.run(
+            ['git', '-c', f'safe.directory={NEURASEG_REPO_DIR}', 'rev-parse', '--short', 'HEAD'],
+            cwd=NEURASEG_REPO_DIR, check=True, capture_output=True, text=True, timeout=10,
+        ).stdout.strip()
+
+        # git archive exporta só o que está commitado -- não pega .env,
+        # venv, data/*.db nem nada que ainda esteja só editado no disco
+        # e não commitado, então o pacote sempre corresponde a um commit
+        # exato (o `commit` acima, gravado no VERSAO.txt do pacote).
+        proc_archive = subprocess.Popen(
+            ['git', '-c', f'safe.directory={NEURASEG_REPO_DIR}', 'archive', '--format=tar', 'HEAD'],
+            cwd=NEURASEG_REPO_DIR, stdout=subprocess.PIPE,
+        )
+        subprocess.run(['tar', '-x', '-C', tmpdir], stdin=proc_archive.stdout, check=True, timeout=30)
+        proc_archive.wait(timeout=10)
+        if proc_archive.returncode != 0:
+            raise RuntimeError('git archive falhou')
+
+        instalador_tmp = os.path.join(tmpdir, 'instalador')
+        app_tmp = os.path.join(tmpdir, 'app')
+        if not os.path.isdir(instalador_tmp) or not os.path.isdir(app_tmp):
+            raise RuntimeError('commit atual não tem as pastas app/ e instalador/ esperadas')
+
         with zipfile.ZipFile(caminho, 'w', zipfile.ZIP_DEFLATED) as z:
             # arquivos do instalador (Dockerfile, compose, .env.example, LEIA-ME...)
-            for raiz, _dirs, arquivos in os.walk(NEURASEG_INSTALADOR_DIR):
+            for raiz, _dirs, arquivos in os.walk(instalador_tmp):
                 for f in arquivos:
                     caminho_completo = os.path.join(raiz, f)
-                    destino = os.path.relpath(caminho_completo, NEURASEG_INSTALADOR_DIR)
+                    destino = os.path.relpath(caminho_completo, instalador_tmp)
                     z.write(caminho_completo, destino)
-            # código atual do app (sem __pycache__)
-            for raiz, dirs, arquivos in os.walk(NEURASEG_APP_DIR):
-                dirs[:] = [d for d in dirs if d != '__pycache__']
+            # código do app, exatamente como está commitado
+            for raiz, _dirs, arquivos in os.walk(app_tmp):
                 for f in arquivos:
-                    if f.endswith('.pyc'):
-                        continue
                     caminho_completo = os.path.join(raiz, f)
-                    destino = os.path.join('app', os.path.relpath(caminho_completo, NEURASEG_APP_DIR))
+                    destino = os.path.join('app', os.path.relpath(caminho_completo, app_tmp))
                     z.write(caminho_completo, destino)
             # pasta data/ vazia, só pra o volume do compose ter onde montar
             z.writestr('data/.gitkeep', '')
-        flash(f'Pacote gerado: {nome}', 'success')
+            z.writestr('VERSAO.txt', f'Gerado em {datetime.now().strftime("%d/%m/%Y %H:%M")}\nCommit: {commit}\n')
+        flash(f'Pacote gerado a partir do commit {commit}: {nome}', 'success')
     except Exception as e:
         flash(f'Erro ao gerar pacote: {e}', 'danger')
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
     return redirect(url_for('instalador_neuraseg'))
 
 
