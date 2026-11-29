@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}APK NeuraSeg TV — NeuraBusiness{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1><i class="fas fa-tv me-2" style="color:var(--nb-accent)"></i>App de TV (NeuraSeg TV)</h1>
+    <p>APK pra instalar (sideload) numa Android TV / TV Box / Fire TV do cliente.</p>
+  </div>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-md-7">
+    <div class="card">
+      <div class="card-body p-4">
+        {% if apk %}
+        <div class="alerta alerta-aviso mb-3" style="background:rgba(255,155,37,.12);border:1px solid rgba(255,155,37,.3);color:#ffcf94;padding:10px 14px;border-radius:8px;font-size:.85rem;">
+          <i class="fas fa-flask me-1"></i>Ainda é uma versão de teste (debug) -- visual simples, foco em validar o fluxo completo.
+        </div>
+        <div class="mb-3" style="font-size:.9rem;">
+          <div><b>Arquivo:</b> <code>{{ apk.nome }}</code></div>
+          <div><b>Tamanho:</b> {{ apk.tamanho_kb }} KB</div>
+          <div><b>Gerado em:</b> {{ apk.gerado_em.strftime('%d/%m/%Y %H:%M') }}</div>
+        </div>
+        <a href="{{ url_for('apk_neuraseg_tv_baixar') }}" class="btn btn-accent mb-4">
+          <i class="fas fa-download me-1"></i>Baixar APK
+        </a>
+        {% else %}
+        <p class="text-muted mb-4">Nenhum APK disponível ainda.</p>
+        {% endif %}
+
+        <hr>
+
+        <h6 class="fw-bold mb-2 mt-3">Como instalar na TV</h6>
+        <ol style="font-size:.85rem;color:var(--nb-muted);">
+          <li>Baixe o .apk acima (no celular ou computador -- não dá pra baixar direto na TV por aqui).</li>
+          <li>Na TV, ative "Instalar apps de fontes desconhecidas" (em Configurações → Segurança -- o nome muda conforme o aparelho).</li>
+          <li>Instale na TV o app <b>"Send files to TV"</b> (da Google, pela loja de apps dela).</li>
+          <li>Abra, no celular/computador, o link que esse app mostrar na TV, e envie o .apk por ele.</li>
+          <li>Na TV, abra o arquivo recebido com um gerenciador de arquivos e instale.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

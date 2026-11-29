@@ -3110,6 +3110,48 @@ def instalador_neuraseg_baixar():
     return send_file(pacote['caminho'], as_attachment=True, download_name=pacote['nome'], mimetype='application/zip')
 
 
+# ─── APK DO APP DE TV (NeuraSeg TV) ──────────────────────────────────────────────
+# Ainda é a versão de teste (debug, sem fila de build automática como o
+# instalador Docker) -- toda vez que eu gerar uma build nova do app
+# Android, ela é copiada manualmente pra essa pasta.
+
+APKS_NEURASEG_TV_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'apks_neuraseg_tv')
+
+
+def _apk_atual_neuraseg_tv():
+    if not os.path.isdir(APKS_NEURASEG_TV_DIR):
+        return None
+    arquivos = [f for f in os.listdir(APKS_NEURASEG_TV_DIR) if f.endswith('.apk')]
+    if not arquivos:
+        return None
+    arquivos.sort(key=lambda f: os.path.getmtime(os.path.join(APKS_NEURASEG_TV_DIR, f)), reverse=True)
+    caminho = os.path.join(APKS_NEURASEG_TV_DIR, arquivos[0])
+    return {
+        'caminho': caminho,
+        'nome': arquivos[0],
+        'tamanho_kb': round(os.path.getsize(caminho) / 1024),
+        'gerado_em': datetime.fromtimestamp(os.path.getmtime(caminho)),
+    }
+
+
+@app.route('/admin/apk-neuraseg-tv')
+@login_required
+@super_admin_required
+def apk_neuraseg_tv():
+    return render_template('apk_neuraseg_tv.html', apk=_apk_atual_neuraseg_tv())
+
+
+@app.route('/admin/apk-neuraseg-tv/baixar')
+@login_required
+@super_admin_required
+def apk_neuraseg_tv_baixar():
+    apk = _apk_atual_neuraseg_tv()
+    if not apk:
+        flash('Nenhum APK disponível ainda.', 'warning')
+        return redirect(url_for('apk_neuraseg_tv'))
+    return send_file(apk['caminho'], as_attachment=True, download_name=apk['nome'], mimetype='application/vnd.android.package-archive')
+
+
 @app.route('/admin/licencas/<int:id>/bloquear', methods=['POST'])
 @login_required
 @super_admin_required

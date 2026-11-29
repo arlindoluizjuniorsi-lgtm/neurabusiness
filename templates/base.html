@@ -131,6 +131,7 @@ body{background:var(--nb-bg);color:var(--nb-text);padding-top:58px;min-height:10
           <li><hr class="dropdown-divider" style="border-color:var(--nb-border)"></li>
           <li><a class="dropdown-item" href="{{ url_for('listar_licencas_neuraseg') }}"><i class="fas fa-key me-2" style="color:#4f8cff"></i>Licenças NeuraSeg</a></li>
           <li><a class="dropdown-item" href="{{ url_for('instalador_neuraseg') }}"><i class="fas fa-box-open me-2" style="color:#4f8cff"></i>Instalador NeuraSeg</a></li>
+          <li><a class="dropdown-item" href="{{ url_for('apk_neuraseg_tv') }}"><i class="fas fa-tv me-2" style="color:#4f8cff"></i>APK NeuraSeg TV</a></li>
           {% endif %}
           {% if session.is_admin %}
           <li><hr class="dropdown-divider" style="border-color:var(--nb-border)"></li>
